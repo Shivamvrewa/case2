@@ -1,0 +1,524 @@
+<div class="app-container">
+  <!-- Top Navigation Bar -->
+  <header class="navbar">
+    <div class="nav-brand">
+      <span class="brand-icon">📦</span>
+      <h1>Stockflow <span class="brand-sub">Inventory</span></h1>
+    </div>
+    <nav class="nav-links">
+      <button [class.active]="activeTab === 'dashboard'" (click)="activeTab = 'dashboard'">
+        <span class="icon">📊</span> Dashboard
+      </button>
+      <button [class.active]="activeTab === 'inventory'" (click)="activeTab = 'inventory'">
+        <span class="icon">💾</span> Inventory
+      </button>
+      <button [class.active]="activeTab === 'sales-log'" (click)="activeTab = 'sales-log'">
+        <span class="icon">🛒</span> New Sale
+      </button>
+      <button [class.active]="activeTab === 'history'" (click)="activeTab = 'history'">
+        <span class="icon">📜</span> Sales History
+      </button>
+      <button [class.active]="activeTab === 'alerts'" (click)="activeTab = 'alerts'">
+        <span class="icon">⚠️</span> Alerts
+        <span *ngIf="lowStockCount > 0" class="badge badge-danger badge-pulse">{{ lowStockCount }}</span>
+      </button>
+    </nav>
+  </header>
+
+  <main class="content-area">
+    
+    <!-- 1. DASHBOARD VIEW -->
+    <section *ngIf="activeTab === 'dashboard'" class="tab-content animate-slide-in">
+      <div class="view-header">
+        <h2>Executive Dashboard</h2>
+        <p class="text-muted">Real-time overview of finished goods inventory and transaction analytics.</p>
+      </div>
+
+      <!-- Stat Cards Grid -->
+      <div class="stats-grid">
+        <div class="stat-card">
+          <div class="stat-icon icon-primary">📦</div>
+          <div class="stat-data">
+            <h3>{{ totalProductsCount }}</h3>
+            <p>Total Products</p>
+          </div>
+        </div>
+        
+        <div class="stat-card" [class.danger-card]="lowStockCount > 0">
+          <div class="stat-icon" [class.icon-danger]="lowStockCount > 0" [class.icon-success]="lowStockCount === 0">
+            {{ lowStockCount > 0 ? '⚠️' : '✅' }}
+          </div>
+          <div class="stat-data">
+            <h3 [class.text-danger]="lowStockCount > 0">{{ lowStockCount }}</h3>
+            <p>Low Stock Items</p>
+          </div>
+        </div>
+        
+        <div class="stat-card">
+          <div class="stat-icon icon-info">📜</div>
+          <div class="stat-data">
+            <h3>{{ totalSalesCount }}</h3>
+            <p>Sales Orders logged</p>
+          </div>
+        </div>
+        
+        <div class="stat-card">
+          <div class="stat-icon icon-success">💵</div>
+          <div class="stat-data">
+            <h3>{{ totalRevenue | currency:'USD':'symbol':'1.2-2' }}</h3>
+            <p>Total Sales Revenue</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Two Column Layout for Alerts & Quick Actions -->
+      <div class="dashboard-details">
+        <div class="detail-panel alerts-panel">
+          <div class="panel-header">
+            <h3>🔴 Critical Low-Stock Alerts</h3>
+            <button class="btn-text" (click)="activeTab = 'alerts'">View All</button>
+          </div>
+          <div class="panel-content">
+            <div *ngIf="alerts.length === 0" class="empty-state">
+              <span class="empty-icon">✅</span>
+              <p>All finished goods are above low-stock thresholds.</p>
+            </div>
+            <div *ngIf="alerts.length > 0" class="dashboard-alerts-list">
+              <div *ngFor="let alert of alerts" class="dashboard-alert-item" [class.unresolved]="!alert.resolved">
+                <div class="alert-indicator"></div>
+                <div class="alert-info">
+                  <strong>{{ alert.finishedGood.name }}</strong>
+                  <span class="sku-label">{{ alert.finishedGood.sku }}</span>
+                  <div class="alert-desc">
+                    Stock dropped to <span class="badge badge-danger">{{ alert.currentStock }}</span> (Threshold: {{ alert.threshold }})
+                  </div>
+                </div>
+                <div class="alert-meta">
+                  <span class="time">{{ alert.alertTime | date:'shortTime' }}</span>
+                  <button class="btn btn-sm btn-outline-danger" (click)="resolveAlert(alert.id!)">Resolve</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="detail-panel actions-panel">
+          <div class="panel-header">
+            <h3>⚡ Quick Controls</h3>
+          </div>
+          <div class="panel-content quick-actions-grid">
+            <button class="action-tile" (click)="activeTab = 'sales-log'">
+              <span class="tile-icon">🛒</span>
+              <span>Log a Sale</span>
+              <small>Process a checkout order</small>
+            </button>
+            <button class="action-tile" (click)="openAddProductModal()">
+              <span class="tile-icon">➕</span>
+              <span>Add Product</span>
+              <small>Register finished goods</small>
+            </button>
+            <button class="action-tile" (click)="activeTab = 'inventory'">
+              <span class="tile-icon">💾</span>
+              <span>Stock Control</span>
+              <small>Manage inventory levels</small>
+            </button>
+            <button class="action-tile" (click)="toggleAlertFilter(); activeTab = 'alerts'">
+              <span class="tile-icon">⚠️</span>
+              <span>Alert History</span>
+              <small>Review past notifications</small>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. INVENTORY VIEW -->
+    <section *ngIf="activeTab === 'inventory'" class="tab-content animate-slide-in">
+      <div class="view-header-row">
+        <div class="view-header">
+          <h2>Finished Goods Inventory</h2>
+          <p class="text-muted">Register, track, and restock manufactured inventory items.</p>
+        </div>
+        <button class="btn btn-primary" (click)="openAddProductModal()">
+          <span class="icon">➕</span> Add Finished Good
+        </button>
+      </div>
+
+      <!-- Controls Row -->
+      <div class="controls-row">
+        <div class="search-box">
+          <span class="search-icon">🔍</span>
+          <input type="text" [(ngModel)]="searchQuery" placeholder="Search by Name or SKU...">
+        </div>
+      </div>
+
+      <!-- Inventory Table -->
+      <div class="table-container">
+        <table>
+          <thead>
+            <tr>
+              <th>SKU</th>
+              <th>Product Name</th>
+              <th>Unit Price</th>
+              <th>Current Stock</th>
+              <th>Status</th>
+              <th>Alert Limit</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngIf="getFilteredGoods().length === 0">
+              <td colspan="7" class="text-center text-muted">No finished goods found matching search criteria.</td>
+            </tr>
+            <tr *ngFor="let fg of getFilteredGoods()">
+              <td><code class="sku-code">{{ fg.sku }}</code></td>
+              <td>
+                <div class="product-info-cell">
+                  <strong>{{ fg.name }}</strong>
+                  <small class="text-muted" *ngIf="fg.description">{{ fg.description }}</small>
+                </div>
+              </td>
+              <td><strong>{{ fg.price | currency:'USD':'symbol':'1.2-2' }}</strong></td>
+              <td>
+                <div class="stock-level-container">
+                  <span class="stock-number" [class.text-danger]="fg.stockQuantity <= fg.lowStockThreshold">
+                    {{ fg.stockQuantity }} units
+                  </span>
+                  <!-- Simple dynamic progress bar -->
+                  <div class="progress-bar-bg">
+                    <div class="progress-bar-fill"
+                         [style.width.%]="(fg.stockQuantity / (fg.lowStockThreshold * 3)) * 100 > 100 ? 100 : (fg.stockQuantity / (fg.lowStockThreshold * 3)) * 100"
+                         [ngClass]="{
+                           'fill-danger': fg.stockQuantity <= fg.lowStockThreshold,
+                           'fill-warning': fg.stockQuantity > fg.lowStockThreshold && fg.stockQuantity <= fg.lowStockThreshold * 1.5,
+                           'fill-success': fg.stockQuantity > fg.lowStockThreshold * 1.5
+                         }">
+                    </div>
+                  </div>
+                </div>
+              </td>
+              <td>
+                <span *ngIf="fg.stockQuantity === 0" class="badge badge-danger badge-pulse">OUT OF STOCK</span>
+                <span *ngIf="fg.stockQuantity > 0 && fg.stockQuantity <= fg.lowStockThreshold" class="badge badge-warning">LOW STOCK</span>
+                <span *ngIf="fg.stockQuantity > fg.lowStockThreshold" class="badge badge-success">OK</span>
+              </td>
+              <td>{{ fg.lowStockThreshold }} units</td>
+              <td>
+                <div class="action-buttons">
+                  <button class="btn btn-sm btn-outline-success" (click)="openRestockModal(fg)">
+                    📥 Restock
+                  </button>
+                  <button class="btn btn-sm btn-outline-danger" (click)="deleteProduct(fg.id!)">
+                    🗑️ Delete
+                  </button>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 3. NEW SALE / SALES ORDER LOG VIEW -->
+    <section *ngIf="activeTab === 'sales-log'" class="tab-content animate-slide-in">
+      <div class="view-header">
+        <h2>Log Sales Order</h2>
+        <p class="text-muted">Deduct stock instantly across database tables upon finalizing a sale transaction.</p>
+      </div>
+
+      <!-- Checkout Container -->
+      <div class="checkout-container">
+        <!-- Left Side: Order Builder -->
+        <div class="checkout-builder">
+          <div class="checkout-card">
+            <h3>👤 Customer Information</h3>
+            <div class="form-group">
+              <label for="customerName">Customer Name <span class="required">*</span></label>
+              <input type="text" id="customerName" [(ngModel)]="customerName" placeholder="Enter customer or client name...">
+            </div>
+          </div>
+
+          <div class="checkout-card margin-top">
+            <h3>📦 Select Finished Goods</h3>
+            <div class="form-row">
+              <div class="form-group flex-2">
+                <label for="productSelect">Select Product</label>
+                <select id="productSelect" [(ngModel)]="selectedProductForCart">
+                  <option [ngValue]="null">-- Choose Finished Good --</option>
+                  <option *ngFor="let fg of finishedGoods" [ngValue]="fg" [disabled]="fg.stockQuantity === 0">
+                    {{ fg.name }} (SKU: {{ fg.sku }}) - Price: {{ fg.price | currency }} [Stock: {{ fg.stockQuantity }}]
+                  </option>
+                </select>
+              </div>
+              <div class="form-group flex-1">
+                <label for="productQuantity">Quantity</label>
+                <input type="number" id="productQuantity" [(ngModel)]="cartProductQuantity" min="1">
+              </div>
+              <div class="form-group align-end">
+                <button class="btn btn-primary" (click)="addToCart()" [disabled]="!selectedProductForCart">
+                  🛒 Add
+                </button>
+              </div>
+            </div>
+            <div class="stock-hint" *ngIf="selectedProductForCart">
+              <span [class.text-danger]="selectedProductForCart.stockQuantity <= selectedProductForCart.lowStockThreshold">
+                Stock Available: <strong>{{ selectedProductForCart.stockQuantity }} units</strong>. 
+                <span *ngIf="selectedProductForCart.stockQuantity <= selectedProductForCart.lowStockThreshold">
+                  ⚠️ Low inventory alert limit is {{ selectedProductForCart.lowStockThreshold }}.
+                </span>
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right Side: Cart Summary & Submit -->
+        <div class="checkout-summary-panel">
+          <div class="checkout-card summary-card">
+            <h3>🛒 Order Cart</h3>
+            
+            <div class="cart-items-list">
+              <div *ngIf="cart.length === 0" class="cart-empty text-center text-muted">
+                <span class="cart-icon">🛒</span>
+                <p>Your cart is empty. Add items from the product selector.</p>
+              </div>
+              
+              <div *ngFor="let item of cart; let i = index" class="cart-item">
+                <div class="cart-item-info">
+                  <strong>{{ item.finishedGood.name }}</strong>
+                  <small class="text-muted">{{ item.finishedGood.sku }} ({{ item.quantity }} x {{ item.finishedGood.price | currency }})</small>
+                </div>
+                <div class="cart-item-actions">
+                  <span class="cart-item-subtotal">{{ (item.finishedGood.price * item.quantity) | currency }}</span>
+                  <button class="btn-remove" (click)="removeFromCart(i)" title="Remove item">×</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="cart-totals" *ngIf="cart.length > 0">
+              <div class="total-row">
+                <span>Subtotal</span>
+                <span>{{ getCartTotal() | currency }}</span>
+              </div>
+              <div class="total-row total-grand">
+                <span>Grand Total</span>
+                <span>{{ getCartTotal() | currency }}</span>
+              </div>
+            </div>
+
+            <!-- Validation Feedback Banners -->
+            <div class="alert-box alert-box-danger" *ngIf="checkoutError">
+              <strong>Error:</strong> {{ checkoutError }}
+            </div>
+            <div class="alert-box alert-box-success" *ngIf="checkoutSuccess">
+              <strong>Success!</strong> Sales order completed and stock deducted successfully.
+            </div>
+
+            <button class="btn btn-success btn-block" (click)="submitSalesOrder()" [disabled]="cart.length === 0 || !customerName.trim()">
+              🚀 Finalize Sale &amp; Deduct Stock
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. SALES HISTORY VIEW -->
+    <section *ngIf="activeTab === 'history'" class="tab-content animate-slide-in">
+      <div class="view-header">
+        <h2>Sales Transaction History</h2>
+        <p class="text-muted">Audit log of completed sales orders and stock adjustments.</p>
+      </div>
+
+      <div *ngIf="salesOrders.length === 0" class="empty-state card-bg">
+        <span class="empty-icon">📜</span>
+        <h3>No Sales Transactions Logged</h3>
+        <p class="text-muted">Once you complete a sale in the 'New Sale' tab, the transaction history will appear here.</p>
+        <button class="btn btn-primary margin-top" (click)="activeTab = 'sales-log'">Go to Checkout</button>
+      </div>
+
+      <div *ngIf="salesOrders.length > 0" class="sales-history-list">
+        <div *ngFor="let order of salesOrders" class="sales-order-card animate-slide-in">
+          <div class="order-card-header">
+            <div class="order-header-main">
+              <h3>Order #{{ order.id }}</h3>
+              <span class="customer-badge">👤 {{ order.customerName }}</span>
+            </div>
+            <div class="order-header-meta">
+              <span class="order-date">📅 {{ order.orderDate | date:'medium' }}</span>
+              <span class="order-total">{{ order.totalAmount | currency }}</span>
+            </div>
+          </div>
+          
+          <div class="order-card-details">
+            <h4>Ordered Items</h4>
+            <div class="order-items-table">
+              <div class="order-item-header-row">
+                <span>Finished Good SKU / Item</span>
+                <span>Qty</span>
+                <span>Price per Unit</span>
+                <span>Subtotal</span>
+              </div>
+              <div *ngFor="let item of order.items" class="order-item-row">
+                <span>
+                  <strong>{{ item.finishedGood.name }}</strong>
+                  <code>{{ item.finishedGood.sku }}</code>
+                </span>
+                <span>{{ item.quantity }}</span>
+                <span>{{ item.pricePerUnit | currency }}</span>
+                <span>{{ (item.quantity * item.pricePerUnit) | currency }}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. ALERTS PANEL -->
+    <section *ngIf="activeTab === 'alerts'" class="tab-content animate-slide-in">
+      <div class="view-header-row">
+        <div class="view-header">
+          <h2>Stock Threshold Alerts</h2>
+          <p class="text-muted">Monitor inventory breaches and resolve alerts after restocking.</p>
+        </div>
+        <div class="filter-switch">
+          <button [class.active]="!showAllAlerts" (click)="showAllAlerts = false; loadAlerts()">Active Alerts</button>
+          <button [class.active]="showAllAlerts" (click)="showAllAlerts = true; loadAlerts()">Alert History (All)</button>
+        </div>
+      </div>
+
+      <div class="table-container">
+        <table>
+          <thead>
+            <tr>
+              <th>Alert ID</th>
+              <th>Finished Good SKU</th>
+              <th>Product Name</th>
+              <th>Breach Stock</th>
+              <th>Limit Threshold</th>
+              <th>Timestamp</th>
+              <th>Status</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngIf="alerts.length === 0">
+              <td colspan="8" class="text-center text-muted">No stock alerts found in this view.</td>
+            </tr>
+            <tr *ngFor="let alert of alerts">
+              <td>#{{ alert.id }}</td>
+              <td><code class="sku-code">{{ alert.finishedGood.sku }}</code></td>
+              <td><strong>{{ alert.finishedGood.name }}</strong></td>
+              <td>
+                <span class="badge badge-danger">{{ alert.currentStock }} units</span>
+              </td>
+              <td>{{ alert.threshold }} units</td>
+              <td>{{ alert.alertTime | date:'medium' }}</td>
+              <td>
+                <span *ngIf="!alert.resolved" class="badge badge-danger badge-pulse">ACTIVE BREACH</span>
+                <span *ngIf="alert.resolved" class="badge badge-success">RESOLVED</span>
+              </td>
+              <td>
+                <button class="btn btn-sm btn-outline-danger" 
+                        *ngIf="!alert.resolved" 
+                        (click)="resolveAlert(alert.id!)">
+                  Resolve Alert
+                </button>
+                <span class="text-muted" *ngIf="alert.resolved">N/A</span>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- === DIALOG MODALS === -->
+
+  <!-- A. Add Product Modal -->
+  <div class="modal-overlay" *ngIf="showAddProductModal">
+    <div class="modal-card animate-slide-in">
+      <div class="modal-header">
+        <h3>➕ Add Finished Good</h3>
+        <button class="btn-close" (click)="closeAddProductModal()">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-row">
+          <div class="form-group flex-1">
+            <label for="newSku">SKU Code <span class="required">*</span></label>
+            <input type="text" id="newSku" [(ngModel)]="newFinishedGood.sku" placeholder="e.g. FG-SHIRT-01">
+          </div>
+          <div class="form-group flex-2">
+            <label for="newName">Product Name <span class="required">*</span></label>
+            <input type="text" id="newName" [(ngModel)]="newFinishedGood.name" placeholder="e.g. Premium Cotton Shirt">
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="newDescription">Description</label>
+          <textarea id="newDescription" [(ngModel)]="newFinishedGood.description" rows="3" placeholder="Enter product details..."></textarea>
+        </div>
+        <div class="form-row">
+          <div class="form-group flex-1">
+            <label for="newPrice">Unit Price ($) <span class="required">*</span></label>
+            <input type="number" id="newPrice" [(ngModel)]="newFinishedGood.price" min="0.01" step="0.01">
+          </div>
+          <div class="form-group flex-1">
+            <label for="newStock">Initial Stock <span class="required">*</span></label>
+            <input type="number" id="newStock" [(ngModel)]="newFinishedGood.stockQuantity" min="0">
+          </div>
+          <div class="form-group flex-1">
+            <label for="newThreshold">Low Stock Threshold <span class="required">*</span></label>
+            <input type="number" id="newThreshold" [(ngModel)]="newFinishedGood.lowStockThreshold" min="0">
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-outline" (click)="closeAddProductModal()">Cancel</button>
+        <button class="btn btn-primary" (click)="createFinishedGood()">Create Finished Good</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- B. Restock Product Modal -->
+  <div class="modal-overlay" *ngIf="selectedForRestock">
+    <div class="modal-card modal-card-sm animate-slide-in">
+      <div class="modal-header">
+        <h3>📥 Restock Finished Good</h3>
+        <button class="btn-close" (click)="closeRestockModal()">×</button>
+      </div>
+      <div class="modal-body">
+        <p>You are restocking product: <strong>{{ selectedForRestock.name }}</strong></p>
+        <p class="text-muted">SKU: <code>{{ selectedForRestock.sku }}</code> | Current Stock: {{ selectedForRestock.stockQuantity }} units</p>
+        
+        <div class="form-group margin-top">
+          <label for="restockQtyInput">Quantity to Add</label>
+          <input type="number" id="restockQtyInput" [(ngModel)]="restockQuantity" min="1">
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-outline" (click)="closeRestockModal()">Cancel</button>
+        <button class="btn btn-success" (click)="restockProduct()">Confirm Restock</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- === REAL-TIME TOAST CONTAINER === -->
+  <div class="toast-container">
+    <div *ngFor="let toast of toasts" class="toast-card toast-danger animate-slide-in">
+      <div class="toast-header">
+        <span class="toast-icon">⚠️</span>
+        <strong class="toast-title">Critical Low Stock Alert!</strong>
+        <button class="btn-toast-close" (click)="removeToast(toast.id)">×</button>
+      </div>
+      <div class="toast-body">
+        Product <strong>{{ toast.alert.finishedGood.name }}</strong> (SKU: <code>{{ toast.alert.finishedGood.sku }}</code>) 
+        has fallen below its threshold limit. Current Stock is <strong>{{ toast.alert.currentStock }} units</strong>!
+      </div>
+      <div class="toast-actions">
+        <button class="btn btn-sm btn-toast-action" (click)="resolveAlert(toast.alert.id!); removeToast(toast.id)">
+          Mark Resolved
+        </button>
+      </div>
+    </div>
+  </div>
+
+</div>
